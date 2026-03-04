@@ -1,0 +1,15 @@
+backend/
+*.py
+requirements.txt
+*.md
+__pycache__/
+venv/
+.env
+.git/
+.gitignore
+docker/
+docs/
+tests/
+config/
+logs/
+screenshots/

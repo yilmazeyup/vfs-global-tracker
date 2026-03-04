@@ -63,6 +63,8 @@ class VFSGlobalSettings:
     """🎯 VFS Global Sistem Ayarları"""
     
     def __init__(self):
+        # Base directory
+        self.BASE_DIR = BASE_DIR
         self.load_environment()
         
     def load_environment(self):

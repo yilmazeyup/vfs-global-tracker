@@ -13,12 +13,14 @@ from typing import Optional, Dict, Any, List
 import pickle
 
 from selenium import webdriver
+from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.chrome.options import Options as ChromeOptions
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
-import undetected_chromedriver as uc
+from webdriver_manager.chrome import ChromeDriverManager
 
 try:
     from config.settings import settings
@@ -56,7 +58,7 @@ class SessionManager:
         
         try:
             # Chrome options
-            options = uc.ChromeOptions()
+            options = ChromeOptions()
             
             # Headless mode
             if settings.SCRAPING.headless:
@@ -68,16 +70,12 @@ class SessionManager:
             options.add_argument("--disable-extensions")
             options.add_argument("--disable-plugins")
             options.add_argument("--disable-images")  # Hız için
-            options.add_argument("--disable-javascript")  # Gerekirse kapatılabilir
             options.add_argument("--disable-gpu")
             options.add_argument("--disable-web-security")
             options.add_argument("--disable-features=VizDisplayCompositor")
             
-            # Window size randomization
-            if settings.ANTI_DETECTION["window_size_randomization"]:
-                width = random.randint(1200, 1920)
-                height = random.randint(800, 1080)
-                options.add_argument(f"--window-size={width},{height}")
+            # Window size
+            options.add_argument("--window-size=1200,900")
             
             # User agent
             user_agent = random.choice(self.user_agents)
@@ -85,8 +83,9 @@ class SessionManager:
             
             # Diğer optimizasyonlar
             options.add_argument("--disable-blink-features=AutomationControlled")
-            options.add_experimental_option("excludeSwitches", ["enable-automation"])
-            options.add_experimental_option('useAutomationExtension', False)
+            # Note: excludeSwitches can cause issues with some Chrome versions
+            # options.add_experimental_option("excludeSwitches", ["enable-automation"])
+            # options.add_experimental_option('useAutomationExtension', False)
             
             # Chrome prefs
             prefs = {
@@ -101,8 +100,9 @@ class SessionManager:
             }
             options.add_experimental_option("prefs", prefs)
             
-            # Driver oluştur
-            self.driver = uc.Chrome(options=options, version_main=120)
+            # Driver oluştur with webdriver-manager
+            service = Service(ChromeDriverManager().install())
+            self.driver = webdriver.Chrome(service=service, options=options)
             
             # Anti-detection script çalıştır
             self.driver.execute_script("""

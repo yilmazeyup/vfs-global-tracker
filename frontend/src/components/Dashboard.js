@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
+import apiService from '../services/api';
 import './Dashboard.css';
 
 const Dashboard = ({ monitoring, setMonitoring }) => {
@@ -12,41 +13,123 @@ const Dashboard = ({ monitoring, setMonitoring }) => {
   
   const [selectedCountry, setSelectedCountry] = useState('netherlands');
   const [selectedOffices, setSelectedOffices] = useState(['ankara', 'istanbul']);
-  const [scanInterval, setScanInterval] = useState(300);
+  const [scanInterval, setScanInterval] = useState(15);
+  const [apiConnected, setApiConnected] = useState(false);
+  const [systemStats, setSystemStats] = useState(null);
+  const [activeScans, setActiveScans] = useState([]);
+  const [userEmail, setUserEmail] = useState('test@example.com');
 
   const countries = {
-    netherlands: { name: '🇳🇱 Hollanda', offices: ['Ankara', 'İstanbul'] },
-    germany: { name: '🇩🇪 Almanya', offices: ['Ankara', 'İstanbul', 'İzmir'] },
-    italy: { name: '🇮🇹 İtalya', offices: ['Ankara', 'İstanbul'] },
-    norway: { name: '🇳🇴 Norveç', offices: ['Ankara'] },
-    canada: { name: '🇨🇦 Kanada', offices: ['Ankara', 'İstanbul'] }
+    turkey: { name: '🇹🇷 Türkiye (VFS)', offices: ['istanbul', 'ankara', 'izmir'] }
   };
 
-  const startMonitoring = () => {
+  // Load system stats on component mount
+  useEffect(() => {
+    checkApiConnection();
+    loadSystemStats();
+    const interval = setInterval(loadSystemStats, 30000); // Refresh every 30s
+    return () => clearInterval(interval);
+  }, []);
+
+  const checkApiConnection = async () => {
+    try {
+      const result = await apiService.testConnection();
+      setApiConnected(result.success);
+      if (result.success) {
+        toast.success('🌐 API bağlantısı başarılı!');
+      } else {
+        toast.error('❌ API bağlantısı başarısız: ' + result.error);
+      }
+    } catch (error) {
+      setApiConnected(false);
+      toast.error('❌ API bağlantı testi başarısız');
+    }
+  };
+
+  const loadSystemStats = async () => {
+    try {
+      const stats = await apiService.getStats();
+      setSystemStats(stats);
+      setStats(prev => ({
+        ...prev,
+        totalScans: stats.scans_last_hour || 0,
+        appointmentsFound: stats.appointments_found_today || 0,
+        lastScan: stats.timestamp ? new Date(stats.timestamp).toLocaleTimeString('tr-TR') : null
+      }));
+    } catch (error) {
+      console.error('Failed to load system stats:', error);
+    }
+  };
+
+  const startMonitoring = async () => {
     if (selectedOffices.length === 0) {
       toast.error('Lütfen en az bir ofis seçin!');
       return;
     }
 
-    setMonitoring(true);
-    toast.success('🚀 Randevu taraması başlatıldı!');
-    
-    // Simulated monitoring update
-    setInterval(() => {
-      setStats(prev => ({
-        ...prev,
-        totalScans: prev.totalScans + 1,
-        lastScan: new Date().toLocaleTimeString('tr-TR')
-      }));
-    }, scanInterval * 1000);
+    if (!apiConnected) {
+      toast.error('❌ API bağlantısı yok! Lütfen önce bağlantıyı kontrol edin.');
+      return;
+    }
+
+    try {
+      // Start scans for each selected office
+      const newScans = [];
+      for (const office of selectedOffices) {
+        const scanRequest = {
+          city: office.toLowerCase(),
+          user_email: userEmail,
+          scan_interval_minutes: scanInterval,
+          max_scans: 100,
+          notes: `Frontend scan for ${office}`
+        };
+
+        const result = await apiService.startScan(scanRequest);
+        if (result.success) {
+          newScans.push({
+            requestId: result.request_id,
+            city: office,
+            status: 'active',
+            startTime: new Date().toISOString()
+          });
+          toast.success(`🚀 ${office} taraması başlatıldı!`);
+        }
+      }
+
+      setActiveScans(newScans);
+      setMonitoring(true);
+      toast.success('✅ Tüm taramalar başlatıldı!');
+
+    } catch (error) {
+      toast.error('❌ Tarama başlatılamadı: ' + error.message);
+      console.error('Start monitoring error:', error);
+    }
   };
 
-  const stopMonitoring = () => {
-    setMonitoring(false);
-    toast.info('⏹️ Tarama durduruldu');
+  const stopMonitoring = async () => {
+    try {
+      // Stop all active scans
+      for (const scan of activeScans) {
+        await apiService.stopScan(scan.requestId);
+        toast.info(`⏹️ ${scan.city} taraması durduruldu`);
+      }
+
+      setActiveScans([]);
+      setMonitoring(false);
+      toast.success('✅ Tüm taramalar durduruldu');
+
+    } catch (error) {
+      toast.error('❌ Tarama durdurulamadı: ' + error.message);
+      console.error('Stop monitoring error:', error);
+    }
   };
 
   const handleOfficeToggle = (office) => {
+    if (monitoring) {
+      toast.warning('⚠️ Tarama aktifken ofis seçimi değiştirilemez');
+      return;
+    }
+    
     setSelectedOffices(prev => 
       prev.includes(office) 
         ? prev.filter(o => o !== office)

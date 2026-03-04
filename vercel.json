@@ -1,11 +1,6 @@
 {
-  "buildCommand": "cd frontend && npm install && npm run build && mv build ../build",
-  "outputDirectory": "build",
-  "framework": null,
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
-  ]
+  "installCommand": "echo 'Skipping install'",
+  "buildCommand": "cd frontend && npm install && npm run build && cp -r build ../public",
+  "outputDirectory": "public",
+  "framework": null
 }
